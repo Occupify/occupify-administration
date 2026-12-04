@@ -99,7 +99,9 @@ class ContractEventListenerTest {
     contractEventListener.handleContractAccepted(event);
 
     assertThat(contract.getStatus()).isEqualTo(ContractStatus.IN_PROGRESS);
+    assertThat(contract.getTitle()).isEqualTo("Job Title");
     assertThat(contract.getStartedAt()).isNotNull();
+    assertThat(contract.getCreatedAt()).isNotNull();
     verify(contractRepository).save(contract);
 
     ArgumentCaptor<SystemAuditLog> captor = ArgumentCaptor.forClass(SystemAuditLog.class);
@@ -110,6 +112,82 @@ class ContractEventListenerTest {
     assertThat(audit.getActorRole()).isEqualTo(ActorRole.EMPLOYEE);
     assertThat(audit.getStatus()).isEqualTo(AuditStatus.SUCCESS);
     assertThat(audit.getTargetId()).isEqualTo(contractId.toString());
+  }
+
+  @Test
+  @DisplayName(
+      "Should populate title, freelancerEmail, and createdAt when creating contract on ContractAcceptedEvent")
+  void handleContractAccepted_CreatesNewContractWithTitleAndMetadata() {
+    User employer =
+        User.builder()
+            .id(employerId)
+            .email("emp@occupify.local")
+            .fullName("Employer")
+            .role(UserRole.USER)
+            .status(UserStatus.ACTIVE)
+            .build();
+    User freelancer =
+        User.builder()
+            .id(freelancerId)
+            .email("free@occupify.local")
+            .fullName("Freelancer")
+            .role(UserRole.USER)
+            .status(UserStatus.ACTIVE)
+            .build();
+
+    when(contractRepository.findById(contractId)).thenReturn(Optional.empty());
+    when(userRepository.findById(employerId)).thenReturn(Optional.of(employer));
+    when(userRepository.findById(freelancerId)).thenReturn(Optional.of(freelancer));
+    when(contractRepository.save(any(Contract.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    ContractAcceptedEvent event =
+        new ContractAcceptedEvent(
+            UUID.randomUUID(),
+            contractId,
+            jobId,
+            UUID.randomUUID(),
+            employerId,
+            freelancerId,
+            "  Senior Spring Developer  ",
+            new BigDecimal("25000000.00"),
+            "MONTHLY",
+            LocalDate.now(),
+            LocalDate.now().plusDays(30),
+            LocalDateTime.of(2026, 12, 4, 10, 0));
+
+    contractEventListener.handleContractAccepted(event);
+
+    ArgumentCaptor<Contract> contractCaptor = ArgumentCaptor.forClass(Contract.class);
+    verify(contractRepository, org.mockito.Mockito.atLeastOnce()).save(contractCaptor.capture());
+    Contract saved = contractCaptor.getValue();
+    assertThat(saved.getTitle()).isEqualTo("Senior Spring Developer");
+    assertThat(saved.getFreelancerEmail()).isEqualTo("free@occupify.local");
+    assertThat(saved.getCreatedAt()).isNotNull();
+    assertThat(saved.getStatus()).isEqualTo(ContractStatus.IN_PROGRESS);
+  }
+
+  @Test
+  @DisplayName("Should ignore invalid ContractAcceptedEvent with missing contractId or employerId")
+  void handleContractAccepted_InvalidEvent_SkipsProcessing() {
+    contractEventListener.handleContractAccepted(null);
+    contractEventListener.handleContractAccepted(
+        new ContractAcceptedEvent(
+            UUID.randomUUID(),
+            null,
+            jobId,
+            UUID.randomUUID(),
+            employerId,
+            freelancerId,
+            "Title",
+            BigDecimal.TEN,
+            "FIXED",
+            LocalDate.now(),
+            LocalDate.now(),
+            LocalDateTime.now()));
+
+    verify(contractRepository, never()).save(any());
+    verify(auditLogRepository, never()).save(any());
   }
 
   @Test

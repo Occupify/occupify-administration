@@ -17,7 +17,9 @@ public enum AdminErrorCode implements BaseErrorCode {
   CANNOT_MODIFY_SELF(
       "ADM_005", "Admin cannot lock or delete their own account", HttpStatus.BAD_REQUEST),
   CANNOT_MODIFY_ADMIN(
-      "ADM_006", "Cannot lock or delete another administrator account", HttpStatus.FORBIDDEN);
+      "ADM_006", "Cannot lock or delete another administrator account", HttpStatus.FORBIDDEN),
+  CONTRACT_NOT_FOUND(
+      "ADM_007", "Contract not found with specified identifier", HttpStatus.NOT_FOUND);
 
   private final String code;
   private final String message;
